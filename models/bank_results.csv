@@ -1,0 +1,8 @@
+Model,Accuracy,Precision,Recall,F1 Score,ROC AUC
+Hybrid Voting Ensemble,85.55,66.86,57.49,61.82,86.35
+Random Forest,83.1,57.32,66.34,61.5,85.49
+Hybrid Stacking Ensemble,86.85,76.47,51.11,61.27,86.65
+Extra Trees,82.0,54.71,67.08,60.26,84.65
+Gradient Boosting,86.7,81.33,44.96,57.91,86.74
+Decision Tree,76.0,44.53,72.97,55.31,80.11
+Logistic Regression,71.35,38.72,70.02,49.87,77.72
