@@ -28,6 +28,11 @@ datasets = {
         "file": "WA_Fn-UseC_-Telco-Customer-Churn.csv",
         "target": "Churn",
         "drop": ["customerID"]
+    },
+    "ecommerce": {
+        "file": "E Commerce Customer Insights and Churn Dataset.csv",
+        "target": "subscription_status",
+        "drop": ["customer_id"]
     }
 }
 
@@ -46,14 +51,51 @@ for sector, config in datasets.items():
             df["TotalCharges"], errors="coerce"
         )
 
+    # Ecommerce target preparation
+    if sector == "ecommerce":
+
+        df[config["target"]] = (
+            df[config["target"]]
+            .astype(str)
+            .str.strip()
+            .str.lower()
+        )
+
+        print("Original subscription status:")
+        print(df[config["target"]].value_counts())
+
+        # Exclude paused customers because their churn
+        # status is ambiguous for binary classification.
+        df = df[
+            df[config["target"]].isin(["active", "cancelled"])
+        ].copy()
+
     # Separate target
     y = df[config["target"]]
 
     if sector == "telecom":
         y = y.map({"No": 0, "Yes": 1})
 
+    elif sector == "ecommerce":
+        y = y.map({
+            "active": 0,
+            "cancelled": 1
+        })
+
+    # Bank target is already binary
+    else:
+        y = pd.to_numeric(y, errors="coerce")
+
+    # Validate target
+    if y.isna().any():
+        raise ValueError(
+            f"Missing or invalid target values found in {sector}"
+        )
+
     X = df.drop(
-        columns=[config["target"]] + config["drop"]
+        columns=[config["target"]] + [
+            col for col in config["drop"] if col in df.columns
+        ]
     )
 
     # Identify column types
@@ -81,10 +123,19 @@ for sector, config in datasets.items():
     ])
 
     # Combine preprocessing
-    preprocessor = ColumnTransformer([
-        ("num", numeric_pipeline, numeric_columns),
-        ("cat", categorical_pipeline, categorical_columns)
-    ])
+    transformers = []
+
+    if numeric_columns:
+        transformers.append(
+            ("num", numeric_pipeline, numeric_columns)
+        )
+
+    if categorical_columns:
+        transformers.append(
+            ("cat", categorical_pipeline, categorical_columns)
+        )
+
+    preprocessor = ColumnTransformer(transformers)
 
     # Split before fitting preprocessing
     X_train, X_test, y_train, y_test = train_test_split(
@@ -109,7 +160,9 @@ for sector, config in datasets.items():
         "y_train": y_train.to_numpy(),
         "y_test": y_test.to_numpy(),
         "feature_names": feature_names,
-        "preprocessor": preprocessor
+        "preprocessor": preprocessor,
+        "input_columns": X.columns.tolist(),
+        "sector": sector
     }
 
     output_file = MODEL_DIR / f"{sector}_prepared.pkl"
@@ -124,4 +177,4 @@ for sector, config in datasets.items():
     print("Testing churn cases:", int(y_test.sum()))
     print("Saved:", output_file)
 
-print("\nAll selected datasets prepared successfully!")
+print("\nAll three datasets prepared successfully!")

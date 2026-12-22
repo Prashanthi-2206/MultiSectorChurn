@@ -3,7 +3,9 @@ import os
 import joblib
 import numpy as np
 import pandas as pd
+import shutil
 
+from pathlib import Path
 from sklearn.ensemble import (
     RandomForestClassifier,
     GradientBoostingClassifier,
@@ -14,6 +16,7 @@ from sklearn.ensemble import (
 
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
+
 from sklearn.metrics import (
     accuracy_score,
     precision_score,
@@ -25,16 +28,20 @@ from sklearn.metrics import (
 )
 
 # ==========================================
-# CONFIGURATION
+# PROJECT CONFIGURATION
 # ==========================================
 
-MODEL_DIR = "models"
-os.makedirs(MODEL_DIR, exist_ok=True)
+BASE_DIR = Path(__file__).resolve().parent.parent
+MODEL_DIR = BASE_DIR / "models"
+
+MODEL_DIR.mkdir(exist_ok=True)
 
 DATASETS = {
-    "BANK": "models/bank_prepared.pkl",
-    "TELECOM": "models/telecom_prepared.pkl"
+    "BANK": MODEL_DIR / "bank_prepared.pkl",
+    "TELECOM": MODEL_DIR / "telecom_prepared.pkl",
+    "ECOMMERCE": MODEL_DIR / "ecommerce_prepared.pkl"
 }
+
 
 # ==========================================
 # MACHINE LEARNING MODELS
@@ -46,7 +53,8 @@ def create_models():
         n_estimators=150,
         max_depth=12,
         random_state=42,
-        class_weight="balanced"
+        class_weight="balanced",
+        n_jobs=-1
     )
 
     gb = GradientBoostingClassifier(
@@ -60,12 +68,14 @@ def create_models():
         n_estimators=150,
         max_depth=12,
         random_state=42,
-        class_weight="balanced"
+        class_weight="balanced",
+        n_jobs=-1
     )
 
     lr = LogisticRegression(
         max_iter=1000,
-        class_weight="balanced"
+        class_weight="balanced",
+        random_state=42
     )
 
     dt = DecisionTreeClassifier(
@@ -80,7 +90,8 @@ def create_models():
             ("gb", gb),
             ("et", et)
         ],
-        voting="soft"
+        voting="soft",
+        n_jobs=-1
     )
 
     stacking = StackingClassifier(
@@ -90,9 +101,11 @@ def create_models():
             ("et", et)
         ],
         final_estimator=LogisticRegression(
-            max_iter=1000
+            max_iter=1000,
+            random_state=42
         ),
-        cv=5
+        cv=5,
+        n_jobs=-1
     )
 
     return {
@@ -107,29 +120,34 @@ def create_models():
 
 
 # ==========================================
-# TRAIN AND EVALUATE
+# TRAIN AND EVALUATE DATASET
 # ==========================================
 
 def train_dataset(dataset_name, file_path):
 
-    print("\n" + "=" * 60)
+    print("\n" + "=" * 65)
     print(f"TRAINING: {dataset_name}")
-    print("=" * 60)
+    print("=" * 65)
 
     data = joblib.load(file_path)
-
-    # Expected format from prepare_data.py:
-    # X_train, X_test, y_train, y_test
 
     X_train = data["X_train"]
     X_test = data["X_test"]
     y_train = data["y_train"]
     y_test = data["y_test"]
 
+    print("Training records:", len(X_train))
+    print("Testing records:", len(X_test))
+    print("Features:", X_train.shape[1])
+
     models = create_models()
 
     results = []
     trained_models = {}
+
+    # ======================================
+    # TRAIN EACH ALGORITHM
+    # ======================================
 
     for name, model in models.items():
 
@@ -141,9 +159,7 @@ def train_dataset(dataset_name, file_path):
 
         probabilities = model.predict_proba(X_test)[:, 1]
 
-        accuracy = accuracy_score(
-            y_test, predictions
-        )
+        accuracy = accuracy_score(y_test, predictions)
 
         precision = precision_score(
             y_test, predictions, zero_division=0
@@ -157,9 +173,7 @@ def train_dataset(dataset_name, file_path):
             y_test, predictions, zero_division=0
         )
 
-        auc = roc_auc_score(
-            y_test, probabilities
-        )
+        auc = roc_auc_score(y_test, probabilities)
 
         results.append({
             "Model": name,
@@ -179,7 +193,7 @@ def train_dataset(dataset_name, file_path):
         print(f"ROC AUC   : {auc * 100:.2f}%")
 
     # ======================================
-    # COMPARE MODELS
+    # MODEL COMPARISON
     # ======================================
 
     results_df = pd.DataFrame(results)
@@ -187,11 +201,11 @@ def train_dataset(dataset_name, file_path):
     results_df = results_df.sort_values(
         by="F1 Score",
         ascending=False
-    )
+    ).reset_index(drop=True)
 
-    print("\n" + "=" * 60)
+    print("\n" + "=" * 65)
     print(f"{dataset_name} MODEL COMPARISON")
-    print("=" * 60)
+    print("=" * 65)
 
     print(results_df.to_string(index=False))
 
@@ -208,6 +222,7 @@ def train_dataset(dataset_name, file_path):
     best_predictions = best_model.predict(X_test)
 
     print("\nClassification Report:")
+
     print(
         classification_report(
             y_test,
@@ -217,29 +232,31 @@ def train_dataset(dataset_name, file_path):
     )
 
     print("\nConfusion Matrix:")
+
     print(confusion_matrix(y_test, best_predictions))
 
     # ======================================
-    # SAVE MODELS
+    # SAVE MODEL FILES
     # ======================================
 
-    joblib.dump(
-        trained_models,
-        f"models/{dataset_name.lower()}_all_models.pkl"
-    )
+    sector = dataset_name.lower()
 
-    joblib.dump(
-        best_model,
-        f"models/{dataset_name.lower()}_best_model.pkl"
-    )
+    all_models_file = MODEL_DIR / f"{sector}_all_models.pkl"
+    best_model_file = MODEL_DIR / f"{sector}_best_model.pkl"
+    results_file = MODEL_DIR / f"{sector}_results.csv"
 
-    results_df.to_csv(
-        f"models/{dataset_name.lower()}_results.csv",
-        index=False
-    )
+    joblib.dump(trained_models, all_models_file)
 
-    print(f"\nSaved best model: {dataset_name.lower()}_best_model.pkl")
-    print(f"Saved comparison: {dataset_name.lower()}_results.csv")
+    joblib.dump(best_model, best_model_file)
+
+    results_df.to_csv(results_file, index=False)
+
+    print("\nSaved files:")
+    print(all_models_file)
+    print(best_model_file)
+    print(results_file)
+
+    print("\nCompleted:", dataset_name)
 
     return results_df
 
@@ -254,15 +271,47 @@ if __name__ == "__main__":
 
     for dataset_name, file_path in DATASETS.items():
 
-        if not os.path.exists(file_path):
-            print(f"Dataset not found: {file_path}")
+        if not file_path.exists():
+            print(f"\nDataset not found: {file_path}")
             continue
 
-        all_results[dataset_name] = train_dataset(
-            dataset_name,
-            file_path
+        try:
+
+            all_results[dataset_name] = train_dataset(
+                dataset_name,
+                file_path
+            )
+
+        except Exception as error:
+
+            print(f"\nERROR training {dataset_name}:")
+            print(error)
+
+            raise
+
+    # ======================================
+    # FINAL SUMMARY
+    # ======================================
+
+    print("\n" + "=" * 65)
+    print("ALL SECTOR TRAINING COMPLETED!")
+    print("=" * 65)
+
+    for sector, results in all_results.items():
+
+        print(f"\n{sector}:")
+
+        print(
+            results[
+                ["Model", "Accuracy", "F1 Score", "ROC AUC"]
+            ].to_string(index=False)
         )
 
-    print("\n" + "=" * 60)
-    print("ALL DATASET TRAINING COMPLETED!")
-    print("=" * 60)
+    print("\nTotal sectors trained:", len(all_results))
+
+    print("\nAvailable sectors:")
+
+    for sector in all_results:
+        print("-", sector)
+
+    print("\nTraining process finished!")

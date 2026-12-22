@@ -68,7 +68,7 @@ def load_models():
     explainers = {}
     feature_names = {}
 
-    for sector in ["bank", "telecom"]:
+    for sector in ["bank", "telecom","ecommerce"]:
 
         model_path = f"models/{sector}_best_model.pkl"
         data_path = f"models/{sector}_prepared.pkl"
@@ -607,7 +607,7 @@ except Exception as error:
 
 sector_choice = st.selectbox(
     "Select Business Sector",
-    ["Bank", "Telecom"]
+    ["Bank", "Telecom","Ecommerce"]
 )
 
 sector = sector_choice.lower()
@@ -621,13 +621,11 @@ with st.form("customer_form"):
     if sector == "bank":
         customer = bank_inputs()
 
-    else:
+    elif sector == "telecom":
         customer = telecom_inputs()
 
-    submitted = st.form_submit_button(
-        "🚀 Predict Customer Churn",
-        use_container_width=True
-    )
+    elif sector == "ecommerce":
+        customer = ecommerce_inputs()
 
 if submitted:
 
