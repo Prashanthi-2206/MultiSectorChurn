@@ -626,9 +626,6 @@ with st.form("customer_form"):
 
     elif sector == "ecommerce":
         customer = ecommerce_inputs()
-            submitted = st.form_submit_button(
-        "Predict Customer Churn"
-    )
 
 if submitted:
 
