@@ -1,4 +1,3 @@
-
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -68,10 +67,15 @@ def load_models():
     explainers = {}
     feature_names = {}
 
-    for sector in ["bank", "telecom","ecommerce"]:
+    for sector in ["bank", "telecom", "ecommerce"]:
 
         model_path = f"models/{sector}_best_model.pkl"
         data_path = f"models/{sector}_prepared.pkl"
+
+        if sector == "ecommerce" and not (
+            os.path.exists(model_path) and os.path.exists(data_path)
+        ):
+            continue
 
         if not os.path.exists(model_path):
             raise FileNotFoundError(model_path)
@@ -404,6 +408,68 @@ def telecom_inputs():
     }
 
 
+def ecommerce_inputs():
+
+    st.subheader("🛒 E-Commerce Customer Details")
+
+    col1, col2 = st.columns(2)
+
+    categories = ["Beauty", "Clothing", "Electronics", "Home", "Sports"]
+
+    with col1:
+
+        age = st.number_input("Age", 18, 100, 35)
+
+        gender = st.selectbox("Gender", ["Female", "Male", "Other"])
+
+        country = st.selectbox(
+            "Country",
+            ["Canada", "Germany", "India", "Pakistan", "UK", "USA"]
+        )
+
+        account_age = st.number_input(
+            "Days Since Signup", 0, 5000, 730
+        )
+
+        recency = st.number_input(
+            "Days Since Last Purchase", 0, 5000, 90
+        )
+
+        frequency = st.number_input(
+            "Purchase Frequency", 1, 100, 20
+        )
+
+    with col2:
+
+        cancellations = st.number_input(
+            "Cancelled Orders", 0, 20, 0
+        )
+
+        preferred = st.selectbox("Preferred Category", categories)
+
+        category = st.selectbox("Latest Order Category", categories)
+
+        unit_price = st.number_input(
+            "Unit Price", min_value=0.0, value=100.0
+        )
+
+        quantity = st.number_input("Quantity", 1, 100, 2)
+
+    return {
+        "age": age,
+        "cancellations_count": cancellations,
+        "unit_price": unit_price,
+        "quantity": quantity,
+        "purchase_frequency": frequency,
+        "account_age_days": account_age,
+        "days_since_last_purchase": recency,
+        "country": country,
+        "gender": gender,
+        "preferred_category": preferred,
+        "category": category
+    }
+
+
 # ==========================================
 # DISPLAY PREDICTION
 # ==========================================
@@ -607,10 +673,17 @@ except Exception as error:
 
 sector_choice = st.selectbox(
     "Select Business Sector",
-    ["Bank", "Telecom","Ecommerce"]
+    ["Bank", "Telecom", "E-Commerce"]
 )
 
-sector = sector_choice.lower()
+sector = sector_choice.lower().replace("-", "")
+
+if sector not in models:
+    st.warning(
+        "E-commerce model files are missing. Run train_ecommerce.py "
+        "and commit the two files it creates in the models folder."
+    )
+    st.stop()
 
 st.divider()
 
@@ -624,8 +697,13 @@ with st.form("customer_form"):
     elif sector == "telecom":
         customer = telecom_inputs()
 
-    elif sector == "ecommerce":
+    else:
         customer = ecommerce_inputs()
+
+    submitted = st.form_submit_button(
+        "🚀 Predict Customer Churn",
+        use_container_width=True
+    )
 
 if submitted:
 
